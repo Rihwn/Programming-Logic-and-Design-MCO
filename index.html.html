@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>StockGlass Inventory Tracker</title>
+<style>
+  :root { --blue:#0a84ff; --sky:#7cc4ff; --navy:#061633; --black:#02040a; --white:#ffffff; --soft:#c5d4ee; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  html { background:#02040a; }
+  body {
+    font-family:-apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
+    color:var(--white); min-height:100vh; padding:24px 16px;
+  }
+  /* fixed layer so the blue background covers the whole page while scrolling */
+  body::before {
+    content:""; position:fixed; inset:0; z-index:-1;
+    background:
+      radial-gradient(circle at 15% 10%, #0a84ff 0, transparent 38%),
+      radial-gradient(circle at 90% 35%, #1d4ed8 0, transparent 35%),
+      radial-gradient(circle at 35% 95%, #38bdf8 0, transparent 30%),
+      linear-gradient(160deg, var(--navy), var(--black));
+  }
+  main { max-width:1050px; margin:0 auto; display:grid; grid-template-columns:minmax(0,1fr); gap:18px; }
+  .glass {
+    background:rgba(255,255,255,0.09);
+    border:1px solid rgba(255,255,255,0.22);
+    border-radius:26px; padding:20px;
+    backdrop-filter:blur(22px) saturate(170%);
+    -webkit-backdrop-filter:blur(22px) saturate(170%);
+    box-shadow:0 10px 35px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.2);
+  }
+  h1 { font-size:1.9rem; } h2 { font-size:1.15rem; margin-bottom:14px; }
+  .sub { color:var(--soft); margin-top:4px; }
+  .stats { display:grid; grid-template-columns:repeat(4,1fr); gap:14px; }
+  .stat span { color:var(--soft); font-size:0.85rem; }
+  .stat strong { display:block; font-size:1.5rem; margin-top:6px; }
+  .form-grid { display:grid; grid-template-columns:2fr 1.3fr 1fr 1fr; gap:12px; }
+  label { font-size:0.8rem; color:var(--soft); display:grid; gap:5px; }
+  input, select {
+    width:100%; padding:11px 14px; border-radius:14px; font:inherit; color:var(--white);
+    background:rgba(0,0,0,0.3); border:1px solid rgba(255,255,255,0.2); outline:none;
+  }
+  input:focus, select:focus { border-color:var(--sky); box-shadow:0 0 0 3px rgba(10,132,255,0.4); }
+  option { background:var(--navy); }
+  button {
+    font:inherit; font-weight:600; color:var(--white); cursor:pointer;
+    padding:11px 18px; border-radius:999px; border:1px solid rgba(255,255,255,0.25);
+    background:rgba(255,255,255,0.12);
+  }
+  button:hover { filter:brightness(1.25); }
+  button.primary { background:var(--blue); }
+  .row { display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin-top:14px; }
+  .tools { display:grid; grid-template-columns:2fr 1fr 1fr; gap:12px; margin-bottom:14px; }
+  .table-wrap { overflow-x:auto; }
+  table { width:100%; border-collapse:collapse; min-width:720px; }
+  th, td { text-align:left; padding:12px 10px; border-bottom:1px solid rgba(255,255,255,0.12); }
+  th { color:var(--sky); font-size:0.8rem; text-transform:uppercase; }
+  td:first-child { white-space:nowrap; }
+  td button { padding:5px 12px; margin-right:4px; font-size:0.85rem; }
+  .badge { padding:4px 11px; border-radius:999px; font-size:0.78rem; font-weight:600; white-space:nowrap; }
+  .ok  { background:rgba(10,132,255,0.45); }
+  .low { background:var(--white); color:var(--navy); }
+  .out { background:var(--black); border:1px solid var(--white); }
+  #message { min-height:1.3em; color:var(--sky); }
+  #recent { list-style:none; color:var(--soft); display:grid; gap:6px; }
+  @media (max-width:750px) {
+    .stats { grid-template-columns:repeat(2,1fr); }
+    .form-grid, .tools { grid-template-columns:1fr; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header class="glass">
+    <h1>StockGlass Inventory Tracker</h1>
+    <p class="sub">TechHub Campus Supplies · CpE 2 Programming Logic and Design</p>
+  </header>
+
+  <section class="stats">
+    <div class="glass stat"><span>Total products</span><strong id="totalProducts">0</strong></div>
+    <div class="glass stat"><span>Total units</span><strong id="totalUnits">0</strong></div>
+    <div class="glass stat"><span>Inventory value</span><strong id="totalValue">₱0.00</strong></div>
+    <div class="glass stat"><span>Needs restock</span><strong id="lowCount">0</strong></div>
+  </section>
+
+  <section class="glass">
+    <h2 id="formTitle">Add a product</h2>
+    <form id="itemForm" novalidate>
+      <div class="form-grid">
+        <label>Product name <input id="name" maxlength="50"></label>
+        <label>Category
+          <select id="category">
+            <option>Electronics</option>
+            <option>School Supplies</option>
+            <option>Lab Components</option>
+            <option>Accessories</option>
+          </select>
+        </label>
+        <label>Quantity <input id="quantity" type="number" min="0" step="1"></label>
+        <label>Unit price (₱) <input id="price" type="number" min="0" step="0.01"></label>
+      </div>
+      <div class="row">
+        <button class="primary" type="submit" id="saveButton">Add product</button>
+        <button type="button" id="cancelButton" hidden>Cancel edit</button>
+        <span id="message" role="status"></span>
+      </div>
+    </form>
+  </section>
+
+  <section class="glass">
+    <h2>Stock list</h2>
+    <div class="tools">
+      <input id="search" placeholder="Search by name or code" aria-label="Search">
+      <select id="filter" aria-label="Filter by status">
+        <option value="all">All status</option>
+        <option value="ok">In stock</option>
+        <option value="low">Low stock</option>
+        <option value="out">Out of stock</option>
+      </select>
+      <select id="sort" aria-label="Sort">
+        <option value="code">Sort by code</option>
+        <option value="name">Sort by name</option>
+        <option value="quantity">Sort by quantity</option>
+        <option value="price">Sort by price</option>
+      </select>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Code</th><th>Product</th><th>Category</th><th>Qty</th><th>Price</th><th>Value</th><th>Status</th><th>Actions</th></tr></thead>
+        <tbody id="tableBody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="glass">
+    <h2>Recent activity (last 5)</h2>
+    <ul id="recent"></ul>
+  </section>
+</main>
+
+<script>
+// ===== DATA STRUCTURES: constants, an array of objects, and a history array =====
+const LOW_STOCK_LIMIT = 10;                 // number
+const STORAGE_KEY = "stockglass-items";     // string
+
+const sampleItems = [
+  { code: "ITM-001", name: "Arduino Uno R3",        category: "Lab Components",  quantity: 25,  price: 650.00 },
+  { code: "ITM-002", name: "Breadboard 830 Points", category: "Lab Components",  quantity: 8,   price: 95.00 },
+  { code: "ITM-003", name: "USB Flash Drive 32GB",  category: "Electronics",     quantity: 40,  price: 250.00 },
+  { code: "ITM-004", name: "Scientific Calculator", category: "School Supplies", quantity: 0,   price: 780.00 },
+  { code: "ITM-005", name: "Jumper Wires (40 pcs)", category: "Lab Components",  quantity: 60,  price: 55.00 },
+  { code: "ITM-006", name: "Wireless Mouse",        category: "Accessories",     quantity: 5,   price: 320.00 },
+  { code: "ITM-007", name: "Engineering Notebook",  category: "School Supplies", quantity: 120, price: 45.00 }
+];
+
+let items = loadItems();      // array of product objects
+let activity = [];            // array of strings
+let editingCode = null;       // null means "adding", a code means "editing"
+
+const $ = (id) => document.getElementById(id);
+
+// Load saved data; fall back to a copy of the sample data
+function loadItems() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+    if (Array.isArray(saved)) return saved;
+  } catch (error) { console.warn("Could not load saved data:", error); }
+  return sampleItems.map((item) => ({ ...item }));
+}
+
+function saveItems() {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(items)); }
+  catch (error) { console.warn("Could not save data:", error); }
+}
+
+// ===== SELECTION: if / else =====
+function getStatus(quantity) {
+  if (quantity === 0) return "out";
+  else if (quantity <= LOW_STOCK_LIMIT) return "low";
+  else return "ok";
+}
+
+// ===== SELECTION: switch (case) =====
+function getStatusLabel(status) {
+  switch (status) {
+    case "out": return "Out of stock";
+    case "low": return "Low stock";
+    default:    return "In stock";
+  }
+}
+
+// ===== ITERATION: while loop. Codes of deleted items are never reused =====
+function nextCode() {
+  let highest = 0;
+  try { highest = Number(localStorage.getItem(STORAGE_KEY + "-last")) || 0; }
+  catch (error) { console.warn("Could not read last code:", error); }
+
+  let index = 0;
+  while (index < items.length) {
+    highest = Math.max(highest, Number(items[index].code.slice(4)));   // string slicing
+    index++;
+  }
+  return "ITM-" + String(highest + 1).padStart(3, "0");
+}
+
+// Remember the highest number ever used
+function rememberCode(code) {
+  try {
+    const last = Number(localStorage.getItem(STORAGE_KEY + "-last")) || 0;
+    localStorage.setItem(STORAGE_KEY + "-last", Math.max(last, Number(code.slice(4))));
+  } catch (error) { console.warn("Could not save last code:", error); }
+}
+
+// ===== ITERATION: for loop computes the totals =====
+function computeTotals() {
+  let units = 0, value = 0, restock = 0;
+  for (let i = 0; i < items.length; i++) {
+    units += items[i].quantity;
+    value += items[i].quantity * items[i].price;
+    if (getStatus(items[i].quantity) !== "ok") restock++;
+  }
+  return { products: items.length, units, value, restock };
+}
+
+function peso(amount) {
+  return "₱" + amount.toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+// Returns an error message, or "" when the input is valid
+function validate(name, quantityText, priceText) {
+  if (name === "") return "Please enter a product name.";
+  if (quantityText === "" || !Number.isInteger(Number(quantityText)) || Number(quantityText) < 0)
+    return "Quantity must be a whole number, 0 or higher.";
+  if (priceText === "" || !Number.isFinite(Number(priceText)) || Number(priceText) <= 0)
+    return "Price must be greater than 0.";
+  const duplicate = items.some((item) =>
+    item.name.toLowerCase() === name.toLowerCase() && item.code !== editingCode);
+  if (duplicate) return "That product is already in the list.";
+  return "";
+}
+
+function logActivity(text) {
+  activity.push(new Date().toLocaleTimeString() + " – " + text);
+}
+
+// Search, filter and sort a COPY of the array
+function getVisibleItems() {
+  const keyword = $("search").value.trim().toLowerCase();
+  const filter = $("filter").value;
+  const sortKey = $("sort").value;
+
+  const result = items.filter((item) => {
+    const matchesText = item.name.toLowerCase().includes(keyword) || item.code.toLowerCase().includes(keyword);
+    const matchesStatus = filter === "all" || getStatus(item.quantity) === filter;
+    return matchesText && matchesStatus;
+  });
+
+  result.sort((a, b) => {
+    if (sortKey === "quantity" || sortKey === "price") return a[sortKey] - b[sortKey];
+    return a[sortKey].localeCompare(b[sortKey]);
+  });
+  return result;
+}
+
+// Creates a table cell using textContent so typed text is never run as HTML
+function addCell(row, text) {
+  const cell = row.insertCell();
+  cell.textContent = text;
+  return cell;
+}
+
+function render() {
+  const body = $("tableBody");
+  body.innerHTML = "";
+  const visible = getVisibleItems();
+
+  // ===== ITERATION: for...of loop builds the table =====
+  for (const item of visible) {
+    const row = body.insertRow();
+    const status = getStatus(item.quantity);
+    addCell(row, item.code);
+    addCell(row, item.name);
+    addCell(row, item.category);
+    addCell(row, item.quantity);
+    addCell(row, peso(item.price));
+    addCell(row, peso(item.quantity * item.price));
+
+    const badge = document.createElement("span");
+    badge.className = "badge " + status;
+    badge.textContent = getStatusLabel(status);
+    addCell(row, "").appendChild(badge);
+
+    const actions = addCell(row, "");
+    actions.style.whiteSpace = "nowrap";
+    const buttons = [["+1", "add"], ["−1", "sell"], ["Edit", "edit"], ["Delete", "delete"]];
+    for (const [label, action] of buttons) {
+      const button = document.createElement("button");
+      button.textContent = label;
+      button.dataset.action = action;
+      button.dataset.code = item.code;
+      button.setAttribute("aria-label", action + " " + item.name);
+      actions.appendChild(button);
+    }
+  }
+
+  if (visible.length === 0) {
+    const cell = body.insertRow().insertCell();
+    cell.colSpan = 8;
+    cell.textContent = "No matching products.";
+  }
+
+  const totals = computeTotals();
+  $("totalProducts").textContent = totals.products;
+  $("totalUnits").textContent = totals.units;
+  $("totalValue").textContent = peso(totals.value);
+  $("lowCount").textContent = totals.restock;
+
+  // ===== ARRAY SLICING and TEMPLATE INTERPOLATION: newest 5 activities =====
+  const latest = activity.slice(-5).reverse();
+  const list = $("recent");
+  list.innerHTML = "";
+  const lines = latest.length ? latest : ["No activity yet."];
+  lines.forEach((line, index) => {
+    const li = document.createElement("li");
+    li.textContent = `${index + 1}. ${line}`;
+    list.appendChild(li);
+  });
+}
+
+function resetForm() {
+  editingCode = null;
+  $("itemForm").reset();
+  $("formTitle").textContent = "Add a product";
+  $("saveButton").textContent = "Add product";
+  $("cancelButton").hidden = true;
+}
+
+// ===== SEQUENCE: read input, validate, process, save, display =====
+$("itemForm").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const name = $("name").value.trim();
+  const quantityText = $("quantity").value.trim();
+  const priceText = $("price").value.trim();
+
+  const error = validate(name, quantityText, priceText);
+  if (error) { $("message").textContent = error; return; }
+
+  const data = { name, category: $("category").value, quantity: Number(quantityText), price: Number(priceText) };
+
+  if (editingCode === null) {
+    const code = nextCode();
+    items.push({ code, ...data });
+    rememberCode(code);
+    logActivity(`Added ${name}`);
+    $("message").textContent = `${name} added.`;
+  } else {
+    const item = items.find((entry) => entry.code === editingCode);
+    Object.assign(item, data);
+    logActivity(`Updated ${name}`);
+    $("message").textContent = `${name} updated.`;
+  }
+  saveItems();
+  resetForm();
+  render();
+});
+
+$("tableBody").addEventListener("click", (event) => {
+  const button = event.target.closest("button");
+  if (!button) return;
+  const item = items.find((entry) => entry.code === button.dataset.code);
+
+  switch (button.dataset.action) {
+    case "add":
+      item.quantity++;
+      logActivity(`Restocked 1 ${item.name}`);
+      break;
+    case "sell":
+      if (item.quantity === 0) { $("message").textContent = `${item.name} is out of stock.`; return; }
+      item.quantity--;
+      logActivity(`Released 1 ${item.name}`);
+      break;
+    case "edit":
+      editingCode = item.code;
+      $("name").value = item.name;
+      $("category").value = item.category;
+      $("quantity").value = item.quantity;
+      $("price").value = item.price;
+      $("formTitle").textContent = `Edit ${item.code}`;
+      $("saveButton").textContent = "Save changes";
+      $("cancelButton").hidden = false;
+      $("name").focus();
+      return;
+    case "delete":
+      if (!confirm(`Delete ${item.name}?`)) return;
+      rememberCode(item.code);
+      items = items.filter((entry) => entry.code !== item.code);
+      if (editingCode === item.code) resetForm();
+      logActivity(`Deleted ${item.name}`);
+      break;
+  }
+  $("message").textContent = "";
+  saveItems();
+  render();
+});
+
+$("cancelButton").addEventListener("click", () => { resetForm(); $("message").textContent = ""; });
+$("search").addEventListener("input", render);
+$("filter").addEventListener("change", render);
+$("sort").addEventListener("change", render);
+
+render();
+</script>
+</body>
+</html>
